@@ -53,7 +53,21 @@ const hydrateQuestions = (ids: string[]) =>
   ids.map((id) => questionsById.get(id)).filter((q): q is Question => Boolean(q));
 
 const normalizeAnswer = (text: string) =>
-  text.trim().toLowerCase().replace(/^sudo\s+/, '').replace(/\s+/g, ' ');
+  text
+    .trim()
+    .toLowerCase()
+    .replace(/^sudo\s+/, '')
+    // Quote style is not what is being tested; the web bank normalises this too
+    // and the two graders must agree or the same answer passes on one and fails
+    // on the other.
+    .replace(/"/g, "'")
+    .replace(/\s+/g, ' ');
+
+const isAnswerCorrect = (typed: string, question: Question) => {
+  const normalized = normalizeAnswer(typed);
+  if (normalized === normalizeAnswer(question.answer)) return true;
+  return (question.altAnswers ?? []).some((alt) => normalized === normalizeAnswer(alt));
+};
 
 const EMPTY_STORE: Store = {};
 let cachedStore: Store | null = null;
@@ -104,7 +118,7 @@ const PenguinAvatar = () => (
     role="img"
     aria-label="Linux Drill penguin mascot"
     className="w-48 h-48 mx-auto mb-6"
-    style={{ filter: 'drop-shadow(0 0 18px rgba(56,189,248,0.55))' }}
+    style={{ filter: 'drop-shadow(0 0 22px rgba(92,214,251,0.35))' }}
   >
     <defs>
       <radialGradient id="bgGlow" cx="50%" cy="45%" r="55%">
@@ -126,7 +140,7 @@ const PenguinAvatar = () => (
     </defs>
 
     <circle cx="100" cy="100" r="96" fill="url(#bgGlow)" />
-    <circle cx="100" cy="100" r="92" fill="none" stroke="#38bdf8" strokeWidth="3" opacity="0.9" />
+    <circle cx="100" cy="100" r="92" fill="none" stroke="var(--ld-accent)" strokeWidth="3" opacity="0.9" />
 
     <ellipse cx="100" cy="120" rx="58" ry="68" fill="url(#body)" />
     <ellipse cx="100" cy="135" rx="36" ry="48" fill="url(#belly)" />
@@ -137,8 +151,8 @@ const PenguinAvatar = () => (
     <circle cx="114" cy="68" r="9" fill="#f8fafc" />
     <circle cx="88" cy="70" r="4" fill="#0b1220" />
     <circle cx="116" cy="70" r="4" fill="#0b1220" />
-    <circle cx="89" cy="69" r="1.4" fill="#38bdf8" />
-    <circle cx="117" cy="69" r="1.4" fill="#38bdf8" />
+    <circle cx="89" cy="69" r="1.4" fill="var(--ld-accent)" />
+    <circle cx="117" cy="69" r="1.4" fill="var(--ld-accent)" />
 
     <path d="M92 84 Q100 92 108 84 Q100 96 92 84 Z" fill="url(#beak)" stroke="#b45309" strokeWidth="0.8" />
 
@@ -148,7 +162,7 @@ const PenguinAvatar = () => (
     <ellipse cx="86" cy="184" rx="14" ry="5" fill="url(#beak)" />
     <ellipse cx="114" cy="184" rx="14" ry="5" fill="url(#beak)" />
 
-    <circle cx="100" cy="100" r="92" fill="none" stroke="#38bdf8" strokeWidth="1" opacity="0.35" />
+    <circle cx="100" cy="100" r="92" fill="none" stroke="var(--ld-accent)" strokeWidth="1" opacity="0.35" />
   </svg>
 );
 
@@ -260,7 +274,7 @@ export default function App() {
     const question = currentQuestions[currentQuestionIndex];
     if (!question || !selectedCategory) return;
 
-    const correct = normalizeAnswer(userAnswer) === normalizeAnswer(question.answer);
+    const correct = isAnswerCorrect(userAnswer, question);
     setIsCorrect(correct);
     setShowExplanation(true);
 
@@ -337,86 +351,122 @@ export default function App() {
   if (!selectedCategory) {
     const dailyProgress = store['DAILY TIPS'];
     const allProgress = store[ALL_KEY];
+    // Daily Tips has its own featured card above, so it stays out of the grid.
+    // Insertion order of the categories array defines the section order.
+    const groupedCategories = Array.from(
+      categories
+        .filter((category) => category.id !== 'DAILY TIPS')
+        .reduce((acc, category) => {
+          const list = acc.get(category.group) ?? [];
+          list.push(category);
+          acc.set(category.group, list);
+          return acc;
+        }, new Map<string, typeof categories>())
+    );
 
     return (
-      <div className="min-h-screen p-8" style={{ background: '#111827' }}>
-        <div className="max-w-6xl mx-auto">
-          <div className="text-center mb-12">
+      <div className="min-h-screen ld-safe px-4 py-6">
+        <div className="max-w-2xl mx-auto ld-enter">
+          <header className="text-center mb-8">
             <PenguinAvatar />
-            <h1 className="text-6xl font-bold mb-4" style={{ color: '#38bdf8', textShadow: '0 0 20px #38bdf8' }}>
-              LINUX DRILL
+            <h1 className="ld-title text-4xl mb-2">
+              linux<span className="ld-caret">·</span>drill
             </h1>
-            <p className="text-xl mb-2 font-mono" style={{ color: '#38bdf8' }}>
-              {`// TERMINAL MASTERY THROUGH BRUTE FORCE REPETITION //`}
+            <p className="ld-subtitle text-sm">
+              Terminal fluency through deliberate practice.
             </p>
-            <p className="text-lg" style={{ color: '#38bdf8' }}>
-              v3.1.0 — PROGRESS PERSISTENCE → PER-CATEGORY RESETS → SVG AVATAR
-            </p>
-          </div>
+            <div className="flex flex-wrap items-center justify-center gap-2 mt-4">
+              <span className="ld-chip">{questions.length} questions</span>
+              <span className="ld-chip">{categories.length} categories</span>
+            </div>
+          </header>
 
-          <div className="flex flex-col items-center gap-2 mb-10">
-            <button
-              onClick={() => enterCategory('DAILY TIPS')}
-              className="px-8 py-4 rounded-xl transition-all transform hover:scale-105 shadow-lg"
-              style={{ background: '#38bdf8', color: '#111827', fontWeight: 'bold', border: '2px solid #38bdf8' }}
-            >
-              📚 Daily Linux Tips & Best Practices Quiz
-            </button>
-            <CategoryMeta
-              progress={dailyProgress}
-              onReset={() => resetCategory('DAILY TIPS', 'Daily Linux Tips')}
-            />
-          </div>
+          <section className="mb-6">
+            <div className="ld-card p-4">
+              <div className="ld-eyebrow mb-1">Start here</div>
+              <h2 className="font-semibold mb-1">Daily Linux Tips</h2>
+              <p className="ld-body text-sm mb-4">
+                Habits and shortcuts worth knowing cold.
+              </p>
+              <button
+                onClick={() => enterCategory('DAILY TIPS')}
+                className="ld-btn ld-btn-primary w-full"
+              >
+                {dailyProgress?.resume ? 'Resume' : 'Start'} daily drill
+              </button>
+              <CategoryMeta
+                progress={dailyProgress}
+                onReset={() => resetCategory('DAILY TIPS', 'Daily Linux Tips')}
+              />
+            </div>
+          </section>
 
-          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6 mb-8">
-            {categories.map((category) => {
-              const progress = store[category.id];
-              return (
-                <div
-                  key={category.id}
-                  className="p-6 rounded-xl shadow-lg transition-all"
-                  style={{
-                    background: '#111827',
-                    border: '2px solid #38bdf8',
-                    boxShadow: '0 0 10px rgba(56,189,248,0.2)',
-                  }}
-                >
-                  <button
-                    onClick={() => enterCategory(category.id)}
-                    className="text-left w-full transition-transform hover:scale-[1.01]"
-                  >
-                    <h3 className="text-lg font-semibold mb-1" style={{ color: '#38bdf8' }}>
-                      {category.name}
-                    </h3>
-                    <p className="text-sm mb-3" style={{ color: '#38bdf8', opacity: 0.85 }}>
-                      {category.count} questions
-                    </p>
-                    <div style={{ color: '#38bdf8', fontWeight: 'bold' }}>
-                      {progress?.resume ? '▶ RESUME DRILL' : '▶ START DRILL'}
+          {/* Sectioned rather than one flat grid — 26 categories on a phone is
+              a very long scroll of near-identical tiles without these headings. */}
+          {groupedCategories.map(([group, cats]) => (
+            <section key={group} className="mb-6">
+              <div className="flex items-baseline gap-3 mb-3">
+                <div className="ld-eyebrow">{group}</div>
+                <div className="flex-1 h-px" style={{ background: 'var(--ld-border)' }} />
+                <div className="ld-eyebrow">{cats.reduce((n, c) => n + c.count, 0)}</div>
+              </div>
+              <div className="grid sm:grid-cols-2 gap-3">
+                {cats.map((category) => {
+                  const progress = store[category.id];
+                  const pct = progress?.best
+                    ? Math.round((progress.best.score / Math.max(progress.best.total, 1)) * 100)
+                    : null;
+                  return (
+                    <div key={category.id} className="ld-tile p-4">
+                      <button
+                        onClick={() => enterCategory(category.id)}
+                        className="text-left w-full"
+                      >
+                        <h3 className="font-semibold mb-1">{category.name}</h3>
+                        <p className="ld-body text-sm mb-3">{category.count} questions</p>
+                        {pct !== null && (
+                          <div className="mb-3">
+                            <div className="ld-progress">
+                              <div className="ld-progress-fill" style={{ width: `${pct}%` }} />
+                            </div>
+                            <div className="ld-eyebrow mt-1.5">best {pct}%</div>
+                          </div>
+                        )}
+                        <span
+                          className="ld-mono text-sm font-semibold"
+                          style={{ color: 'var(--ld-accent)' }}
+                        >
+                          {progress?.resume ? 'resume →' : 'start →'}
+                        </span>
+                      </button>
+                      <CategoryMeta
+                        progress={progress}
+                        onReset={() => resetCategory(category.id, category.name)}
+                      />
                     </div>
-                  </button>
-                  <CategoryMeta
-                    progress={progress}
-                    onReset={() => resetCategory(category.id, category.name)}
-                  />
-                </div>
-              );
-            })}
-          </div>
+                  );
+                })}
+              </div>
+            </section>
+          ))}
 
-          <div className="flex flex-col items-center gap-2">
+          <section className="ld-card p-4">
+            <div className="ld-eyebrow mb-1">Full gauntlet</div>
+            <h2 className="font-semibold mb-1">All categories, shuffled</h2>
+            <p className="ld-body text-sm mb-4">
+              Every question, mixed and ramped from easy to hard.
+            </p>
             <button
               onClick={() => enterCategory(ALL_KEY)}
-              className="px-12 py-6 rounded-xl transition-all transform hover:scale-105 shadow-lg text-xl font-bold"
-              style={{ background: '#38bdf8', color: '#111827', border: '2px solid #38bdf8' }}
+              className="ld-btn ld-btn-secondary w-full"
             >
-              🔥 DRILL ALL CATEGORIES — RANDOM MIX — FULL GAUNTLET 🔥
+              {allProgress?.resume ? 'Resume' : 'Start'} full run
             </button>
             <CategoryMeta
               progress={allProgress}
               onReset={() => resetCategory(ALL_KEY, 'All Categories')}
             />
-          </div>
+          </section>
         </div>
       </div>
     );
@@ -426,42 +476,36 @@ export default function App() {
 
   if (!currentQuestion) {
     return (
-      <div className="min-h-screen p-8 flex items-center justify-center" style={{ background: '#111827' }}>
-        <div
-          className="rounded-xl shadow-lg p-8 text-center max-w-md"
-          style={{ border: '2px solid #38bdf8', boxShadow: '0 0 20px rgba(56,189,248,0.3)', background: '#111827' }}
-        >
-          <div className="text-6xl mb-4">🎉</div>
-          <h2 className="text-3xl font-bold mb-4" style={{ color: '#38bdf8' }}>
-            Quiz Complete!
-          </h2>
-          <div className="space-y-2 mb-6">
-            <p className="text-lg" style={{ color: '#38bdf8' }}>
-              Score: <span className="font-bold">{score}/{totalAnswered}</span>
-            </p>
-            <p className="text-lg" style={{ color: '#38bdf8' }}>
-              Accuracy: <span className="font-bold">{accuracy}%</span>
-            </p>
-            <p className="text-lg" style={{ color: '#38bdf8' }}>
-              Best Streak: <span className="font-bold">{bestStreak}</span>
-            </p>
+      <div className="min-h-screen ld-safe px-4 py-6 flex items-center justify-center">
+        <div className="ld-card p-6 text-center max-w-sm w-full ld-enter">
+          <div className="ld-eyebrow mb-2">Run complete</div>
+          <h2 className="ld-title text-2xl mb-6">{selectedCategory}</h2>
+
+          <div className="grid grid-cols-3 gap-2 mb-6">
+            <div className="ld-stat">
+              <div className="ld-stat-label">Score</div>
+              <div className="ld-stat-value">{score}/{totalAnswered}</div>
+            </div>
+            <div className="ld-stat">
+              <div className="ld-stat-label">Accuracy</div>
+              <div className={`ld-stat-value ${accuracy >= 80 ? 'is-success' : accuracy >= 50 ? 'is-warn' : ''}`}>
+                {accuracy}%
+              </div>
+            </div>
+            <div className="ld-stat">
+              <div className="ld-stat-label">Streak</div>
+              <div className="ld-stat-value is-accent">{bestStreak}</div>
+            </div>
           </div>
+
           <div className="space-y-3">
             {wrongQueue.length > 0 && (
-              <button
-                onClick={retryWrongQuestions}
-                className="w-full py-3 rounded-lg transition-colors"
-                style={{ background: '#38bdf8', color: '#111827', fontWeight: 'bold', border: '1px solid #38bdf8' }}
-              >
-                Retry Wrong Questions ({wrongQueue.length})
+              <button onClick={retryWrongQuestions} className="ld-btn ld-btn-primary w-full">
+                Retry {wrongQueue.length} missed
               </button>
             )}
-            <button
-              onClick={exitQuiz}
-              className="w-full py-3 rounded-lg transition-colors"
-              style={{ background: '#38bdf8', color: '#111827', fontWeight: 'bold', border: '1px solid #38bdf8' }}
-            >
-              Back to Categories
+            <button onClick={exitQuiz} className="ld-btn ld-btn-ghost w-full">
+              Back to categories
             </button>
           </div>
         </div>
@@ -470,64 +514,50 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen p-8" style={{ background: '#111827' }}>
-      <div className="max-w-4xl mx-auto">
-        <div
-          className="rounded-xl shadow-lg p-6 mb-6"
-          style={{ border: '2px solid #38bdf8', boxShadow: '0 0 20px rgba(56,189,248,0.3)', background: '#111827' }}
-        >
-          <div className="flex justify-between items-center mb-4">
-            <h1 className="text-2xl font-bold" style={{ color: '#38bdf8' }}>
-              LINUX DRILL
-            </h1>
-            <button
-              onClick={exitQuiz}
-              className="px-4 py-2 rounded-lg transition-colors"
-              style={{ background: '#38bdf8', color: '#111827', fontWeight: 'bold', border: '1px solid #38bdf8' }}
-            >
-              Exit Quiz
+    <div className="min-h-screen ld-safe px-4 py-5">
+      <div className="max-w-2xl mx-auto">
+        <div className="ld-card p-4 mb-4">
+          <div className="flex justify-between items-start gap-3 mb-4">
+            <div className="min-w-0">
+              <div className="ld-eyebrow mb-0.5">{selectedCategory}</div>
+              <h1 className="ld-title text-lg">
+                linux<span className="ld-caret">·</span>drill
+              </h1>
+            </div>
+            <button onClick={exitQuiz} className="ld-btn ld-btn-ghost shrink-0">
+              Exit
             </button>
           </div>
 
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-center">
-            <StatTile label="SCORE" value={`${score}/${totalAnswered}`} />
-            <StatTile label="ACCURACY" value={`${accuracy}%`} />
-            <StatTile label="STREAK 🔥" value={`${streak}`} />
-            <StatTile label="WRONG QUEUE" value={`${wrongQueue.length}`} />
+          <div className="grid grid-cols-4 gap-2">
+            <StatTile label="Score" value={`${score}/${totalAnswered}`} />
+            <StatTile
+              label="Acc"
+              value={`${accuracy}%`}
+              tone={accuracy >= 80 ? 'is-success' : accuracy >= 50 ? 'is-warn' : ''}
+            />
+            <StatTile label="Streak" value={`${streak}`} tone="is-accent" />
+            <StatTile label="Missed" value={`${wrongQueue.length}`} />
           </div>
 
           <div className="mt-4">
-            <div className="text-sm mb-1" style={{ color: '#38bdf8' }}>
-              Category: <span className="font-semibold">{selectedCategory}</span>
-            </div>
-            <div
-              className="w-full rounded-full h-2"
-              style={{ background: '#1f2937', border: '1px solid #38bdf8' }}
-            >
+            <div className="ld-progress">
               <div
-                className="h-2 rounded-full transition-all duration-300"
-                style={{
-                  width: `${((currentQuestionIndex + 1) / currentQuestions.length) * 100}%`,
-                  background: '#38bdf8',
-                }}
+                className="ld-progress-fill"
+                style={{ width: `${((currentQuestionIndex + 1) / currentQuestions.length) * 100}%` }}
               />
             </div>
-            <div className="text-sm mt-1" style={{ color: '#38bdf8' }}>
-              Question {currentQuestionIndex + 1} of {currentQuestions.length}
+            <div className="ld-eyebrow mt-2">
+              Question {currentQuestionIndex + 1} / {currentQuestions.length}
             </div>
           </div>
         </div>
 
-        <div
-          className="rounded-xl shadow-lg p-8 mb-6"
-          style={{ border: '2px solid #38bdf8', boxShadow: '0 0 20px rgba(56,189,248,0.3)', background: '#111827' }}
-        >
-          <h2 className="text-xl font-semibold mb-6" style={{ color: '#38bdf8' }}>
-            {currentQuestion.question}
-          </h2>
+        <div className="ld-card p-4 sm:p-5 mb-4">
+          <h2 className="font-semibold mb-5 leading-snug">{currentQuestion.question}</h2>
 
           {!showExplanation ? (
-            <div className="space-y-4">
+            <div className="space-y-3">
               <input
                 type="text"
                 value={userAnswer}
@@ -535,115 +565,77 @@ export default function App() {
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') checkAnswer();
                 }}
-                placeholder="Type your command here..."
-                style={{
-                  color: '#38bdf8',
-                  background: '#1f2937',
-                  border: '2px solid #38bdf8',
-                  fontFamily: 'monospace',
-                  fontSize: '1.125rem',
-                }}
-                className="w-full p-4 rounded-lg focus:outline-none"
+                placeholder="type the command…"
+                className="ld-input"
                 autoFocus
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
               />
               <button
                 onClick={checkAnswer}
-                className="w-full py-3 rounded-lg transition-colors text-lg font-semibold"
-                style={{ background: '#38bdf8', color: '#111827', border: '1px solid #38bdf8' }}
+                disabled={!userAnswer.trim()}
+                className="ld-btn ld-btn-primary w-full"
               >
-                Check Answer
+                Check answer
               </button>
             </div>
           ) : (
-            <div className="space-y-6">
-              <div
-                style={{
-                  padding: '1rem',
-                  borderRadius: '0.5rem',
-                  background: isCorrect ? '#1a3a1a' : '#23303f',
-                  border: `2px solid ${isCorrect ? '#38bdf8' : '#ff4444'}`,
-                }}
-              >
-                <div className="flex items-center mb-2">
-                  <span className="text-2xl mr-2">{isCorrect ? '✅' : '❌'}</span>
-                  <span style={{ fontWeight: 'bold', color: isCorrect ? '#38bdf8' : '#ff4444' }}>
-                    {isCorrect ? 'Correct!' : 'Incorrect'}
-                  </span>
+            <div className="space-y-5 ld-enter">
+              <div className={`ld-verdict ${isCorrect ? 'ld-verdict-correct' : 'ld-verdict-wrong'}`}>
+                <div className="ld-verdict-title mb-3">
+                  {isCorrect ? 'Correct' : 'Not quite'}
                 </div>
-                <div className="font-mono text-lg mb-2" style={{ color: '#38bdf8' }}>
-                  Your answer: <span style={{ color: isCorrect ? '#38bdf8' : '#ff4444' }}>{userAnswer}</span>
+                <div className="text-sm mb-1.5">
+                  <span className="ld-eyebrow">Answer</span>{' '}
+                  <code className="ld-cmd ml-1">{currentQuestion.answer}</code>
                 </div>
                 {!isCorrect && (
-                  <div className="font-mono text-lg" style={{ color: '#38bdf8' }}>
-                    Correct answer:{' '}
-                    <span style={{ color: '#38bdf8', fontWeight: 'bold' }}>{currentQuestion.answer}</span>
+                  <div className="text-sm">
+                    <span className="ld-eyebrow">You typed</span>{' '}
+                    <code className="ld-cmd ml-1">{userAnswer || '(blank)'}</code>
                   </div>
                 )}
               </div>
 
-              <div
-                style={{
-                  background: '#111827',
-                  padding: '1.5rem',
-                  borderRadius: '0.5rem',
-                  border: '1px solid #38bdf8',
-                  boxShadow: '0 0 10px rgba(56,189,248,0.2)',
-                }}
-              >
-                <h3 className="font-semibold mb-3" style={{ color: '#38bdf8' }}>📚 Deep Explanation</h3>
-                <p style={{ color: '#38bdf8', marginBottom: '1rem' }}>{currentQuestion.explanation}</p>
+              <div>
+                <div className="ld-section-label">What it does</div>
+                <p className="ld-body text-sm mb-4">{currentQuestion.explanation}</p>
 
-                <h4 className="font-semibold mb-2" style={{ color: '#38bdf8' }}>🎯 When to Use</h4>
-                <p style={{ color: '#38bdf8', marginBottom: '1rem' }}>{currentQuestion.usage}</p>
+                <div className="ld-section-label">When to reach for it</div>
+                <p className="ld-body text-sm mb-4">{currentQuestion.usage}</p>
 
-                <h4 className="font-semibold mb-2" style={{ color: '#38bdf8' }}>🧠 Memory Technique</h4>
-                <p style={{ color: '#38bdf8', marginBottom: '1rem', fontStyle: 'italic' }}>
-                  {currentQuestion.memoryTip}
-                </p>
+                {currentQuestion.outputExample && (
+                  <>
+                    <div className="ld-section-label">Example output</div>
+                    <div className="ld-code mb-4 max-h-40">{currentQuestion.outputExample}</div>
+                  </>
+                )}
 
-                <h4 className="font-semibold mb-2" style={{ color: '#38bdf8' }}>💡 Examples</h4>
-                <ul className="space-y-1 mb-4">
-                  {currentQuestion.examples.map((example, index) => (
-                    <li
-                      key={index}
-                      style={{
-                        fontFamily: 'monospace',
-                        fontSize: '0.875rem',
-                        background: '#1f2937',
-                        padding: '0.5rem',
-                        borderRadius: '0.25rem',
-                        border: '1px solid #38bdf8',
-                        color: '#38bdf8',
-                      }}
-                    >
-                      {example}
-                    </li>
-                  ))}
-                </ul>
+                {currentQuestion.examples?.length > 0 && (
+                  <>
+                    <div className="ld-section-label">Variations</div>
+                    <ul className="space-y-1.5 mb-4">
+                      {currentQuestion.examples.map((example, index) => (
+                        <li key={index} className="ld-mono text-sm ld-body">
+                          <span style={{ color: 'var(--ld-text-dim)' }}>$ </span>
+                          {example}
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )}
 
-                <h4 className="font-semibold mb-2" style={{ color: '#38bdf8' }}>🖥️ Terminal Output Example</h4>
-                <div
-                  style={{
-                    background: '#111827',
-                    color: '#38bdf8',
-                    padding: '1rem',
-                    borderRadius: '0.5rem',
-                    fontFamily: 'monospace',
-                    fontSize: '0.875rem',
-                    overflowX: 'auto',
-                    border: '1px solid #38bdf8',
-                  }}
-                >
-                  <pre style={{ color: '#38bdf8' }}>{currentQuestion.outputExample}</pre>
-                </div>
+                {currentQuestion.memoryTip && (
+                  <div className="ld-card-quiet p-3">
+                    <div className="ld-section-label">Remember it</div>
+                    <p className="ld-body text-sm">{currentQuestion.memoryTip}</p>
+                  </div>
+                )}
               </div>
 
-              <button
-                onClick={nextQuestion}
-                className="w-full py-3 rounded-lg transition-colors text-lg font-semibold"
-                style={{ background: '#38bdf8', color: '#111827', border: '1px solid #38bdf8' }}
-              >
-                {currentQuestionIndex < currentQuestions.length - 1 ? 'Next Question' : 'Finish Quiz'}
+              <button onClick={nextQuestion} className="ld-btn ld-btn-primary w-full">
+                {currentQuestionIndex < currentQuestions.length - 1 ? 'Continue' : 'Finish'}
               </button>
             </div>
           )}
@@ -653,10 +645,10 @@ export default function App() {
   );
 }
 
-const StatTile = ({ label, value }: { label: string; value: string }) => (
-  <div className="p-3 rounded-lg" style={{ background: '#1f2937', border: '1px solid #38bdf8' }}>
-    <div className="text-2xl font-bold" style={{ color: '#38bdf8' }}>{value}</div>
-    <div className="text-sm" style={{ color: '#38bdf8' }}>{label}</div>
+const StatTile = ({ label, value, tone = '' }: { label: string; value: string; tone?: string }) => (
+  <div className="ld-stat">
+    <div className="ld-stat-label">{label}</div>
+    <div className={`ld-stat-value ${tone}`}>{value}</div>
   </div>
 );
 
@@ -669,49 +661,32 @@ const CategoryMeta = ({
 }) => {
   const best = progress?.best;
   const resume = progress?.resume;
-  const hasAny = Boolean(best || resume);
-
-  if (!hasAny) {
-    return (
-      <div className="mt-3 flex items-center justify-between text-xs" style={{ color: '#38bdf8', opacity: 0.55 }}>
-        <span>No attempts yet</span>
-      </div>
-    );
-  }
+  if (!best && !resume) return null;
 
   return (
-    <div className="mt-3 flex items-center justify-between gap-2 text-xs" style={{ color: '#38bdf8' }}>
-      <div className="flex flex-col items-start gap-1">
-        {best ? (
-          <span>
-            BEST: <strong>{best.score}/{best.total}</strong> · {best.accuracy}% · 🔥{best.bestStreak}
-          </span>
-        ) : (
-          <span style={{ opacity: 0.6 }}>No completed run yet</span>
-        )}
-        {resume && (
-          <span style={{ opacity: 0.85 }}>
-            IN PROGRESS: {resume.currentIndex + 1}/{resume.questionIds.length} · {resume.score}✓
-          </span>
-        )}
-      </div>
+    <div
+      className="mt-4 pt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5"
+      style={{ borderTop: '1px solid var(--ld-border)' }}
+    >
+      {best && (
+        <span className="ld-eyebrow">
+          best {best.score}/{best.total} · streak {best.bestStreak}
+        </span>
+      )}
+      {resume && (
+        <span className="ld-chip">
+          saved {resume.currentIndex + 1}/{resume.questionIds.length}
+        </span>
+      )}
       <button
         onClick={(e) => {
           e.stopPropagation();
           onReset();
         }}
-        className="px-2 py-1 rounded transition-colors"
-        style={{
-          background: 'transparent',
-          color: '#38bdf8',
-          border: '1px solid #38bdf8',
-          fontSize: '0.7rem',
-          fontWeight: 'bold',
-          whiteSpace: 'nowrap',
-        }}
+        className="ld-btn-link ml-auto"
         title="Reset this category's progress"
       >
-        ↺ RESET
+        reset
       </button>
     </div>
   );
