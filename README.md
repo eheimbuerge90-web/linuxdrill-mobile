@@ -2,6 +2,19 @@
 
 Android app (Capacitor + Vite + React + TypeScript + Tailwind 4) version of the [Linux Drill](https://github.com/eheimbuerge90-web/htmlquizz) web quiz.
 
+## Feature parity with the web app
+
+As of 2026-08-20 this app has full feature parity with `htmlquizz`: the
+evolving avatar (24 gear evolutions), the Reveal button, spaced-repetition
+re-insertion of missed questions, and a correct Fisher-Yates shuffle (an
+earlier `sort(() => Math.random() - 0.5)` — a well-known non-uniform shuffle
+— was fixed to match the web app's implementation). `src/App.tsx` and the
+web app's `app/page.tsx` implement the same logic independently since a Vite
+SPA and a Next.js App Router page don't share a build step; **if you change
+quiz logic in one, port it to the other in the same session** — this parity
+already drifted once silently (a working APK doesn't fail to build just
+because it's missing a feature).
+
 ## Layout
 
 - `src/` — React app (UI + logic). `App.tsx` is the quiz screen; `data/questions.ts` is the bank.
